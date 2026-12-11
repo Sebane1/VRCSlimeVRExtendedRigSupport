@@ -32,11 +32,91 @@ public class HairRigInjector : EditorWindow
     };
 
     private Vector2 scroll;
+    private const string PrefPrefix = "VRCSlimeVRHairRigSupport_";
 
     [MenuItem("Tools/Hair Rig/Add Precomputed Hair Rig")]
     public static void Open()
     {
         GetWindow<HairRigInjector>("Precomputed Hair Rig");
+    }
+
+    private void OnEnable()
+    {
+        clipOutputFolder = EditorPrefs.GetString(PrefPrefix + "ClipOutputFolder", "Assets/Animations/HairTracking");
+        clearanceMargin = EditorPrefs.GetFloat(PrefPrefix + "ClearanceMargin", 0.02f);
+        bakeTorsoCollision = EditorPrefs.GetBool(PrefPrefix + "BakeTorsoCollision", true);
+
+        avatarRoot = LoadObject<GameObject>(PrefPrefix + "AvatarRoot");
+        targetController = LoadObject<AnimatorController>(PrefPrefix + "TargetController");
+        selectedExpParams = LoadObject<VRCExpressionParameters>(PrefPrefix + "ExpressionParameters");
+        torsoRenderers = LoadObjectList<SkinnedMeshRenderer>(PrefPrefix + "TorsoRenderers");
+
+        for (int i = 0; i < sections.Length; i++)
+        {
+            string p = $"{PrefPrefix}Sec{i}_";
+            sections[i].maxDisplacement = EditorPrefs.GetFloat(p + "MaxDisp", sections[i].maxDisplacement);
+            sections[i].excludeTipBones = EditorPrefs.GetInt(p + "ExcludeTips", sections[i].excludeTipBones);
+            sections[i].rootBones = LoadObjectList<Transform>(p + "RootBones");
+        }
+    }
+
+    private void OnDisable()
+    {
+        EditorPrefs.SetString(PrefPrefix + "ClipOutputFolder", clipOutputFolder);
+        EditorPrefs.SetFloat(PrefPrefix + "ClearanceMargin", clearanceMargin);
+        EditorPrefs.SetBool(PrefPrefix + "BakeTorsoCollision", bakeTorsoCollision);
+
+        SaveObject(PrefPrefix + "AvatarRoot", avatarRoot);
+        SaveObject(PrefPrefix + "TargetController", targetController);
+        SaveObject(PrefPrefix + "ExpressionParameters", selectedExpParams);
+        SaveObjectList(PrefPrefix + "TorsoRenderers", torsoRenderers);
+
+        for (int i = 0; i < sections.Length; i++)
+        {
+            string p = $"{PrefPrefix}Sec{i}_";
+            EditorPrefs.SetFloat(p + "MaxDisp", sections[i].maxDisplacement);
+            EditorPrefs.SetInt(p + "ExcludeTips", sections[i].excludeTipBones);
+            SaveObjectList(p + "RootBones", sections[i].rootBones);
+        }
+    }
+
+    private static void SaveObject(string key, Object obj)
+    {
+        EditorPrefs.SetString(key, obj != null ? GlobalObjectId.GetGlobalObjectIdSlow(obj).ToString() : string.Empty);
+    }
+
+    private static T LoadObject<T>(string key) where T : Object
+    {
+        string raw = EditorPrefs.GetString(key, string.Empty);
+        if (!string.IsNullOrEmpty(raw) && GlobalObjectId.TryParse(raw, out GlobalObjectId id))
+            return GlobalObjectId.GlobalObjectIdentifierToObjectSlow(id) as T;
+        return null;
+    }
+
+    private static void SaveObjectList<T>(string key, List<T> list) where T : Object
+    {
+        var ids = new List<string>(list.Count);
+        foreach (var item in list)
+            ids.Add(item != null ? GlobalObjectId.GetGlobalObjectIdSlow(item).ToString() : string.Empty);
+        EditorPrefs.SetString(key, string.Join("|", ids));
+    }
+
+    private static List<T> LoadObjectList<T>(string key) where T : Object
+    {
+        var result = new List<T>();
+        string raw = EditorPrefs.GetString(key, string.Empty);
+        if (string.IsNullOrEmpty(raw))
+            return result;
+
+        foreach (string part in raw.Split('|'))
+        {
+            if (!string.IsNullOrEmpty(part) && GlobalObjectId.TryParse(part, out GlobalObjectId id))
+            {
+                if (GlobalObjectId.GlobalObjectIdentifierToObjectSlow(id) is T obj)
+                    result.Add(obj);
+            }
+        }
+        return result;
     }
 
     private void OnGUI()
