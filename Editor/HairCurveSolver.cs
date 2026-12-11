@@ -211,14 +211,27 @@ public static class HairCurveSolver
 
                 if (torsoSdf != null)
                 {
+                    // Push joint out of torso
                     torsoSdf.SampleDistanceAndGradient(positions[i], out float dist, out Vector3 grad);
                     if (dist < clearanceMargin)
                     {
                         positions[i] += grad * (clearanceMargin - dist);
-                        dir = positions[i] - positions[i - 1];
-                        if (dir.sqrMagnitude > 1e-6f)
-                            positions[i] = positions[i - 1] + dir.normalized * lengths[i - 1];
                     }
+
+                    // Push segment midpoint out so long bones wrap around instead of cutting through
+                    Vector3 mid = (positions[i - 1] + positions[i]) * 0.5f;
+                    torsoSdf.SampleDistanceAndGradient(mid, out float midDist, out Vector3 midGrad);
+                    if (midDist < clearanceMargin)
+                    {
+                        Vector3 push = midGrad * (clearanceMargin - midDist);
+                        positions[i] += push;
+                        if (i - 1 > 0)
+                            positions[i - 1] += push * 0.5f;
+                    }
+
+                    dir = positions[i] - positions[i - 1];
+                    if (dir.sqrMagnitude > 1e-6f)
+                        positions[i] = positions[i - 1] + dir.normalized * lengths[i - 1];
                 }
             }
         }

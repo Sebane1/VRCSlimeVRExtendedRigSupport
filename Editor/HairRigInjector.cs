@@ -134,7 +134,7 @@ public class HairRigInjector : EditorWindow
         if (bakeTorsoCollision && torsoRenderers.Count > 0)
         {
             Bounds torsoBounds = new Bounds(new Vector3(0f, 1.1f, 0f), new Vector3(0.8f, 1.0f, 0.6f));
-            torsoSdf = new TorsoSdfVolume(torsoBounds, 32);
+            torsoSdf = new TorsoSdfVolume(torsoBounds, 48);
             torsoSdf.BakeFromMeshes(avatarRoot.transform, torsoRenderers);
         }
 
