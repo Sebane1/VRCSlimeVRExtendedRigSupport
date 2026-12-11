@@ -6,14 +6,15 @@ using UnityEngine;
 using VRC.SDK3.Avatars.ScriptableObjects;
 
 /// <summary>
-/// EditorWindow for generating precomputed 15x15 (X, Z) hair pose BlendTrees and OSC parameters
-/// across 3 hair sections (2 control points each = 12 OSC parameters), with multi-root support
-/// and per-chain torso SDF collision avoidance.
+/// EditorWindow for generating precomputed 15x15 (X, Z) hair pose BlendTrees across sampled shared
+/// head yaw values, with multi-root support and per-chain torso SDF collision avoidance.
 /// </summary>
 public class HairRigInjector : EditorWindow
 {
     private const int GridSize = 15;
     private const int GridCenter = 7;
+    private const int HeadYawSampleCount = 9;
+    private const string SharedHeadYawParameter = "Head_Y";
 
     private GameObject avatarRoot;
     private AnimatorController targetController;
@@ -122,6 +123,7 @@ public class HairRigInjector : EditorWindow
         scroll = EditorGUILayout.BeginScrollView(scroll);
 
         EditorGUILayout.LabelField("Precomputed Hair Rig Configurator", EditorStyles.boldLabel);
+        EditorGUILayout.LabelField($"Shared head yaw parameter: {SharedHeadYawParameter} (-1 to 1 = -90° to 90°)", EditorStyles.miniLabel);
         EditorGUILayout.Space();
 
         avatarRoot = (GameObject)EditorGUILayout.ObjectField("Avatar Root", avatarRoot, typeof(GameObject), true);
@@ -215,6 +217,15 @@ public class HairRigInjector : EditorWindow
             torsoSdf.BakeFromMeshes(avatarRoot.transform, torsoRenderers);
         }
 
+        EnsureAnimatorFloatParam(SharedHeadYawParameter);
+        VRCExpressionUtility.AddMissingParameter(
+            selectedExpParams,
+            SharedHeadYawParameter,
+            VRCExpressionParameters.ValueType.Float,
+            saved: false,
+            defaultValue: 0f,
+            networkSynced: true);
+
         foreach (var section in sections)
         {
             if (section.rootBones.Count == 0)
@@ -265,12 +276,11 @@ public class HairRigInjector : EditorWindow
         string paramX = $"{section.sectionName}_X";
         string paramZ = $"{section.sectionName}_Z";
 
-        var blendTree = new BlendTree
+        var headYawTree = new BlendTree
         {
             name = layerName,
-            blendType = BlendTreeType.FreeformCartesian2D,
-            blendParameter = paramX,
-            blendParameterY = paramZ,
+            blendType = BlendTreeType.Simple1D,
+            blendParameter = SharedHeadYawParameter,
             useAutomaticThresholds = false
         };
 
@@ -282,18 +292,34 @@ public class HairRigInjector : EditorWindow
                 chains.Add(HairCurveSolver.CollectBoneChain(root, section.excludeTipBones));
         }
 
-        for (int ix = 0; ix < GridSize; ix++)
+        for (int iy = 0; iy < HeadYawSampleCount; iy++)
         {
-            float nx = (ix - GridCenter) / (float)GridCenter;
-            for (int iz = 0; iz < GridSize; iz++)
+            float ny = (iy / (float)(HeadYawSampleCount - 1)) * 2f - 1f;
+            var xzTree = new BlendTree
             {
-                float nz = (iz - GridCenter) / (float)GridCenter;
-                AnimationClip clip = GenerateGridClip(section, chains, nx, nz, ix, iz, torsoSdf);
-                blendTree.AddChild(clip, new Vector2(nx, nz));
+                name = $"{layerName}_HeadYaw_{iy}",
+                blendType = BlendTreeType.FreeformCartesian2D,
+                blendParameter = paramX,
+                blendParameterY = paramZ,
+                useAutomaticThresholds = false
+            };
+
+            for (int ix = 0; ix < GridSize; ix++)
+            {
+                float nx = (ix - GridCenter) / (float)GridCenter;
+                for (int iz = 0; iz < GridSize; iz++)
+                {
+                    float nz = (iz - GridCenter) / (float)GridCenter;
+                    AnimationClip clip = GenerateGridClip(section, chains, nx, ny, nz, iy, ix, iz, torsoSdf);
+                    xzTree.AddChild(clip, new Vector2(nx, nz));
+                }
             }
+
+            AssetDatabase.AddObjectToAsset(xzTree, targetController);
+            headYawTree.AddChild(xzTree, ny);
         }
 
-        AssetDatabase.AddObjectToAsset(blendTree, targetController);
+        AssetDatabase.AddObjectToAsset(headYawTree, targetController);
 
         var layer = new AnimatorControllerLayer
         {
@@ -304,7 +330,7 @@ public class HairRigInjector : EditorWindow
         AssetDatabase.AddObjectToAsset(layer.stateMachine, targetController);
 
         var state = layer.stateMachine.AddState(layerName);
-        state.motion = blendTree;
+        state.motion = headYawTree;
         targetController.AddLayer(layer);
     }
 
@@ -312,22 +338,24 @@ public class HairRigInjector : EditorWindow
         HairSectionConfig section,
         List<List<Transform>> chains,
         float nx,
+        float ny,
         float nz,
+        int iy,
         int ix,
         int iz,
         TorsoSdfVolume torsoSdf)
     {
-        string clipPath = Path.Combine(clipOutputFolder, $"{section.sectionName}_{ix}_{iz}.anim");
+        string clipPath = Path.Combine(clipOutputFolder, $"{section.sectionName}_y{iy}_{ix}_{iz}.anim");
 
         AnimationClip clip = new AnimationClip();
-        Vector2 normalizedXZ = new Vector2(nx, nz);
+        Vector3 normalizedXYZ = new Vector3(nx, ny, nz);
 
         foreach (var chain in chains)
         {
             Quaternion[] rotations = HairCurveSolver.SolveChainRotations(
                 avatarRoot.transform,
                 chain,
-                normalizedXZ,
+                normalizedXYZ,
                 torsoSdf,
                 clearanceMargin);
 

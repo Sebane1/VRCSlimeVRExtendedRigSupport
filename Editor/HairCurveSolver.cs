@@ -224,13 +224,13 @@ public static class HairCurveSolver
     }
 
     /// <summary>
-    /// Solves local rotations for each bone in <paramref name="chain"/> for a given normalized (x, z) rotation in [-1, 1]
+    /// Solves local rotations for each bone in <paramref name="chain"/> for a given normalized (x, y, z) rotation in [-1, 1]
     /// mapped to [-90, 90] degrees around the root bone, applying torso SDF push-out per joint.
     /// </summary>
     public static Quaternion[] SolveChainRotations(
         Transform avatarRoot,
         List<Transform> chain,
-        Vector2 normalizedXZ,
+        Vector3 normalizedXYZ,
         TorsoSdfVolume torsoSdf,
         float clearanceMargin)
     {
@@ -254,11 +254,11 @@ public static class HairCurveSolver
                 lengths[i - 1] = Vector3.Distance(positions[i - 1], positions[i]);
         }
 
-        // Rotate the chain around the root bone in avatar-local space (-90 to 90 degrees on X and Z)
+        // Rotate the chain around the root bone in avatar-local space (-90 to 90 degrees on X, Y, Z)
         Quaternion rootDeltaRot = Quaternion.Euler(
-            normalizedXZ.x * MaxRotationDegrees,
-            0f,
-            normalizedXZ.y * MaxRotationDegrees);
+            normalizedXYZ.x * MaxRotationDegrees,
+            normalizedXYZ.y * MaxRotationDegrees,
+            normalizedXYZ.z * MaxRotationDegrees);
 
         Vector3 rootPos = positions[0];
         for (int i = 1; i < count; i++)
