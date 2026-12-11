@@ -165,7 +165,13 @@ public class HairRigInjector : EditorWindow
         foreach (string pName in paramNames)
         {
             EnsureAnimatorFloatParam(pName);
-            VRCExpressionUtility.AddOrUpdateFloatParameter(selectedExpParams, pName, 0f, false);
+            VRCExpressionUtility.AddMissingParameter(
+                selectedExpParams,
+                pName,
+                VRCExpressionParameters.ValueType.Float,
+                saved: false,
+                defaultValue: 0f,
+                networkSynced: true);
         }
     }
 
