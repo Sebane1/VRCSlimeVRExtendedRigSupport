@@ -12,7 +12,6 @@ public class HairSectionConfig
     public string sectionName = "Section1";
     public List<Transform> rootBones = new List<Transform>();
     public int excludeTipBones = 0;
-    public float maxDisplacement = 2.0f;
 }
 
 /// <summary>
@@ -225,17 +224,18 @@ public static class HairCurveSolver
     }
 
     /// <summary>
-    /// Solves local rotations for each bone in <paramref name="chain"/> for a given normalized (x, z) offset in [-1, 1],
-    /// applying torso SDF push-out per joint.
+    /// Solves local rotations for each bone in <paramref name="chain"/> for a given normalized (x, z) rotation in [-1, 1]
+    /// mapped to [-90, 90] degrees around the root bone, applying torso SDF push-out per joint.
     /// </summary>
     public static Quaternion[] SolveChainRotations(
         Transform avatarRoot,
         List<Transform> chain,
         Vector2 normalizedXZ,
-        float maxDisplacement,
         TorsoSdfVolume torsoSdf,
         float clearanceMargin)
     {
+        const float MaxRotationDegrees = 90f;
+
         int count = chain.Count;
         Quaternion[] result = new Quaternion[count];
         for (int i = 0; i < count; i++)
@@ -254,13 +254,16 @@ public static class HairCurveSolver
                 lengths[i - 1] = Vector3.Distance(positions[i - 1], positions[i]);
         }
 
-        Vector3 offset = new Vector3(normalizedXZ.x * maxDisplacement, 0f, normalizedXZ.y * maxDisplacement);
+        // Rotate the chain around the root bone in avatar-local space (-90 to 90 degrees on X and Z)
+        Quaternion rootDeltaRot = Quaternion.Euler(
+            normalizedXZ.x * MaxRotationDegrees,
+            0f,
+            normalizedXZ.y * MaxRotationDegrees);
 
-        // Apply smooth curve displacement along the chain toward the endpoint
+        Vector3 rootPos = positions[0];
         for (int i = 1; i < count; i++)
         {
-            float t = i / (float)(count - 1);
-            positions[i] += offset * (t * t);
+            positions[i] = rootPos + rootDeltaRot * (positions[i] - rootPos);
         }
 
         // Enforce segment lengths & torso SDF collision between root and ending bone

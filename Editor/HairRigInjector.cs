@@ -54,7 +54,6 @@ public class HairRigInjector : EditorWindow
         for (int i = 0; i < sections.Length; i++)
         {
             string p = $"{PrefPrefix}Sec{i}_";
-            sections[i].maxDisplacement = EditorPrefs.GetFloat(p + "MaxDisp", sections[i].maxDisplacement);
             sections[i].excludeTipBones = EditorPrefs.GetInt(p + "ExcludeTips", sections[i].excludeTipBones);
             sections[i].rootBones = LoadObjectList<Transform>(p + "RootBones");
         }
@@ -74,7 +73,6 @@ public class HairRigInjector : EditorWindow
         for (int i = 0; i < sections.Length; i++)
         {
             string p = $"{PrefPrefix}Sec{i}_";
-            EditorPrefs.SetFloat(p + "MaxDisp", sections[i].maxDisplacement);
             EditorPrefs.SetInt(p + "ExcludeTips", sections[i].excludeTipBones);
             SaveObjectList(p + "RootBones", sections[i].rootBones);
         }
@@ -183,7 +181,6 @@ public class HairRigInjector : EditorWindow
     {
         EditorGUILayout.BeginVertical("box");
         EditorGUILayout.LabelField($"{section.sectionName} (2 OSC Params: {section.sectionName}_X, {section.sectionName}_Z)", EditorStyles.boldLabel);
-        section.maxDisplacement = EditorGUILayout.Slider("Max Displacement (m)", section.maxDisplacement, 0.05f, 2.0f);
         section.excludeTipBones = EditorGUILayout.IntField("Exclude Tip Bones (PhysBones)", section.excludeTipBones);
 
         EditorGUILayout.LabelField("Root Bones (shared section data, per-chain collision):", EditorStyles.miniBoldLabel);
@@ -331,7 +328,6 @@ public class HairRigInjector : EditorWindow
                 avatarRoot.transform,
                 chain,
                 normalizedXZ,
-                section.maxDisplacement,
                 torsoSdf,
                 clearanceMargin);
 
