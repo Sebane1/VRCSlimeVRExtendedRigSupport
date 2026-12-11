@@ -20,7 +20,7 @@ public class HairSectionConfig
 /// </summary>
 public class TorsoSdfVolume
 {
-    private readonly Bounds bounds;
+    private Bounds bounds;
     private readonly int resolution;
     private readonly float[,,] distances;
 
@@ -32,7 +32,7 @@ public class TorsoSdfVolume
     }
 
     /// <summary>
-    /// Populates the SDF from a list of torso meshes in avatar-local space.
+    /// Populates a signed distance field from torso meshes in avatar-local space using vertex normals for inside/outside sign.
     /// </summary>
     public void BakeFromMeshes(Transform avatarRoot, IList<SkinnedMeshRenderer> renderers)
     {
@@ -40,6 +40,7 @@ public class TorsoSdfVolume
             return;
 
         List<Vector3> samplePoints = new List<Vector3>();
+        List<Vector3> sampleNormals = new List<Vector3>();
         Mesh bakedMesh = new Mesh();
 
         foreach (var smr in renderers)
@@ -47,13 +48,17 @@ public class TorsoSdfVolume
             if (smr == null) continue;
             smr.BakeMesh(bakedMesh);
             var verts = bakedMesh.vertices;
+            var norms = bakedMesh.normals;
+            bool hasNormals = norms != null && norms.Length == verts.Length;
             Matrix4x4 localToAvatar = avatarRoot.worldToLocalMatrix * smr.transform.localToWorldMatrix;
 
             // Subsample vertices for fast editor-time SDF construction
-            int step = Mathf.Max(1, verts.Length / 2000);
+            int step = Mathf.Max(1, verts.Length / 2500);
             for (int i = 0; i < verts.Length; i += step)
             {
                 samplePoints.Add(localToAvatar.MultiplyPoint3x4(verts[i]));
+                Vector3 n = hasNormals ? localToAvatar.MultiplyVector(norms[i]).normalized : Vector3.forward;
+                sampleNormals.Add(n.sqrMagnitude > 1e-6f ? n : Vector3.forward);
             }
         }
 
@@ -61,6 +66,12 @@ public class TorsoSdfVolume
 
         if (samplePoints.Count == 0)
             return;
+
+        // Auto-fit bounds to sampled torso geometry with padding
+        bounds = new Bounds(samplePoints[0], Vector3.zero);
+        for (int i = 1; i < samplePoints.Count; i++)
+            bounds.Encapsulate(samplePoints[i]);
+        bounds.Expand(0.2f);
 
         Vector3 min = bounds.min;
         Vector3 size = bounds.size;
@@ -77,14 +88,20 @@ public class TorsoSdfVolume
                     Vector3 p = new Vector3(wx, wy, wz);
 
                     float minDistSq = float.MaxValue;
+                    int nearestIdx = 0;
                     for (int i = 0; i < samplePoints.Count; i++)
                     {
                         float dSq = (p - samplePoints[i]).sqrMagnitude;
                         if (dSq < minDistSq)
+                        {
                             minDistSq = dSq;
+                            nearestIdx = i;
+                        }
                     }
 
-                    distances[x, y, z] = Mathf.Sqrt(minDistSq);
+                    float dist = Mathf.Sqrt(minDistSq);
+                    float sign = Vector3.Dot(p - samplePoints[nearestIdx], sampleNormals[nearestIdx]) < 0f ? -1f : 1f;
+                    distances[x, y, z] = dist * sign;
                 }
             }
         }
