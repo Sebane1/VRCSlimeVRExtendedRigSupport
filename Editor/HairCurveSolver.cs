@@ -12,7 +12,7 @@ public class HairSectionConfig
     public string sectionName = "Section1";
     public List<Transform> rootBones = new List<Transform>();
     public int excludeTipBones = 0;
-    public float maxDisplacement = 0.25f;
+    public float maxDisplacement = 2.0f;
 }
 
 /// <summary>

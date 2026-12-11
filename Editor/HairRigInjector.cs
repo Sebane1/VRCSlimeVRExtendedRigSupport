@@ -103,7 +103,7 @@ public class HairRigInjector : EditorWindow
     {
         EditorGUILayout.BeginVertical("box");
         EditorGUILayout.LabelField($"{section.sectionName} (2 OSC Params: {section.sectionName}_X, {section.sectionName}_Z)", EditorStyles.boldLabel);
-        section.maxDisplacement = EditorGUILayout.Slider("Max Displacement (m)", section.maxDisplacement, 0.05f, 0.6f);
+        section.maxDisplacement = EditorGUILayout.Slider("Max Displacement (m)", section.maxDisplacement, 0.05f, 2.0f);
         section.excludeTipBones = EditorGUILayout.IntField("Exclude Tip Bones (PhysBones)", section.excludeTipBones);
 
         EditorGUILayout.LabelField("Root Bones (shared section data, per-chain collision):", EditorStyles.miniBoldLabel);
