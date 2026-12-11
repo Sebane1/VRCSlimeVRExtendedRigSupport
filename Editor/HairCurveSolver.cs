@@ -32,45 +32,57 @@ public class TorsoSdfVolume
     }
 
     /// <summary>
-    /// Populates a signed distance field from torso meshes in avatar-local space using vertex normals for inside/outside sign.
+    /// Populates a signed distance field from raw mesh geometry (sharedMesh) in avatar-local space
+    /// using exact triangle distances and face normals.
     /// </summary>
     public void BakeFromMeshes(Transform avatarRoot, IList<SkinnedMeshRenderer> renderers)
     {
         if (avatarRoot == null || renderers == null || renderers.Count == 0)
             return;
 
-        List<Vector3> samplePoints = new List<Vector3>();
-        List<Vector3> sampleNormals = new List<Vector3>();
-        Mesh bakedMesh = new Mesh();
+        List<Vector3> triA = new List<Vector3>();
+        List<Vector3> triB = new List<Vector3>();
+        List<Vector3> triC = new List<Vector3>();
+        List<Vector3> triN = new List<Vector3>();
 
         foreach (var smr in renderers)
         {
-            if (smr == null) continue;
-            smr.BakeMesh(bakedMesh);
-            var verts = bakedMesh.vertices;
-            var norms = bakedMesh.normals;
-            bool hasNormals = norms != null && norms.Length == verts.Length;
+            if (smr == null || smr.sharedMesh == null) continue;
+            Mesh rawMesh = smr.sharedMesh;
+            var verts = rawMesh.vertices;
+            var tris = rawMesh.triangles;
             Matrix4x4 localToAvatar = avatarRoot.worldToLocalMatrix * smr.transform.localToWorldMatrix;
 
-            // Subsample vertices for fast editor-time SDF construction
-            int step = Mathf.Max(1, verts.Length / 2500);
-            for (int i = 0; i < verts.Length; i += step)
+            Vector3[] avatarVerts = new Vector3[verts.Length];
+            for (int i = 0; i < verts.Length; i++)
+                avatarVerts[i] = localToAvatar.MultiplyPoint3x4(verts[i]);
+
+            for (int i = 0; i + 2 < tris.Length; i += 3)
             {
-                samplePoints.Add(localToAvatar.MultiplyPoint3x4(verts[i]));
-                Vector3 n = hasNormals ? localToAvatar.MultiplyVector(norms[i]).normalized : Vector3.forward;
-                sampleNormals.Add(n.sqrMagnitude > 1e-6f ? n : Vector3.forward);
+                Vector3 a = avatarVerts[tris[i]];
+                Vector3 b = avatarVerts[tris[i + 1]];
+                Vector3 c = avatarVerts[tris[i + 2]];
+                Vector3 n = Vector3.Cross(b - a, c - a);
+                if (n.sqrMagnitude < 1e-10f) continue;
+
+                triA.Add(a);
+                triB.Add(b);
+                triC.Add(c);
+                triN.Add(n.normalized);
             }
         }
 
-        UnityEngine.Object.DestroyImmediate(bakedMesh);
-
-        if (samplePoints.Count == 0)
+        if (triA.Count == 0)
             return;
 
-        // Auto-fit bounds to sampled torso geometry with padding
-        bounds = new Bounds(samplePoints[0], Vector3.zero);
-        for (int i = 1; i < samplePoints.Count; i++)
-            bounds.Encapsulate(samplePoints[i]);
+        // Auto-fit bounds to raw geometry with padding
+        bounds = new Bounds(triA[0], Vector3.zero);
+        for (int i = 0; i < triA.Count; i++)
+        {
+            bounds.Encapsulate(triA[i]);
+            bounds.Encapsulate(triB[i]);
+            bounds.Encapsulate(triC[i]);
+        }
         bounds.Expand(0.2f);
 
         Vector3 min = bounds.min;
@@ -88,23 +100,74 @@ public class TorsoSdfVolume
                     Vector3 p = new Vector3(wx, wy, wz);
 
                     float minDistSq = float.MaxValue;
-                    int nearestIdx = 0;
-                    for (int i = 0; i < samplePoints.Count; i++)
+                    int nearestTri = 0;
+                    Vector3 nearestPt = p;
+
+                    for (int i = 0; i < triA.Count; i++)
                     {
-                        float dSq = (p - samplePoints[i]).sqrMagnitude;
+                        Vector3 cp = ClosestPointOnTriangle(p, triA[i], triB[i], triC[i]);
+                        float dSq = (p - cp).sqrMagnitude;
                         if (dSq < minDistSq)
                         {
                             minDistSq = dSq;
-                            nearestIdx = i;
+                            nearestTri = i;
+                            nearestPt = cp;
                         }
                     }
 
                     float dist = Mathf.Sqrt(minDistSq);
-                    float sign = Vector3.Dot(p - samplePoints[nearestIdx], sampleNormals[nearestIdx]) < 0f ? -1f : 1f;
+                    float sign = Vector3.Dot(p - nearestPt, triN[nearestTri]) < 0f ? -1f : 1f;
                     distances[x, y, z] = dist * sign;
                 }
             }
         }
+    }
+
+    private static Vector3 ClosestPointOnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 ab = b - a;
+        Vector3 ac = c - a;
+        Vector3 ap = p - a;
+
+        float d1 = Vector3.Dot(ab, ap);
+        float d2 = Vector3.Dot(ac, ap);
+        if (d1 <= 0f && d2 <= 0f) return a;
+
+        Vector3 bp = p - b;
+        float d3 = Vector3.Dot(ab, bp);
+        float d4 = Vector3.Dot(ac, bp);
+        if (d3 >= 0f && d4 <= d3) return b;
+
+        float vc = d1 * d4 - d3 * d2;
+        if (vc <= 0f && d1 >= 0f && d3 <= 0f)
+        {
+            float v = d1 / (d1 - d3);
+            return a + v * ab;
+        }
+
+        Vector3 cp = p - c;
+        float d5 = Vector3.Dot(ab, cp);
+        float d6 = Vector3.Dot(ac, cp);
+        if (d6 >= 0f && d5 <= d6) return c;
+
+        float vb = d5 * d2 - d1 * d6;
+        if (vb <= 0f && d2 >= 0f && d6 <= 0f)
+        {
+            float w = d2 / (d2 - d6);
+            return a + w * ac;
+        }
+
+        float va = d3 * d6 - d5 * d4;
+        if (va <= 0f && (d4 - d3) >= 0f && (d5 - d6) >= 0f)
+        {
+            float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+            return b + w * (c - b);
+        }
+
+        float denom = 1f / (va + vb + vc);
+        float v2 = vb * denom;
+        float w2 = vc * denom;
+        return a + ab * v2 + ac * w2;
     }
 
     /// <summary>
