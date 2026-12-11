@@ -209,15 +209,9 @@ public class HairRigInjector : EditorWindow
         if (!Directory.Exists(clipOutputFolder))
             Directory.CreateDirectory(clipOutputFolder);
 
-        TorsoSdfVolume torsoSdf = null;
-        if (bakeTorsoCollision && torsoRenderers.Count > 0)
-        {
-            Bounds torsoBounds = new Bounds(new Vector3(0f, 1.1f, 0f), new Vector3(0.8f, 1.0f, 0.6f));
-            torsoSdf = new TorsoSdfVolume(torsoBounds, 48);
-            torsoSdf.BakeFromMeshes(avatarRoot.transform, torsoRenderers);
-        }
-
         EnsureAnimatorFloatParam(SharedHeadYawParameter);
+        EditorUtility.SetDirty(targetController);
+        AssetDatabase.SaveAssets();
         VRCExpressionUtility.AddMissingParameter(
             selectedExpParams,
             SharedHeadYawParameter,
@@ -225,6 +219,14 @@ public class HairRigInjector : EditorWindow
             saved: false,
             defaultValue: 0f,
             networkSynced: true);
+
+        TorsoSdfVolume torsoSdf = null;
+        if (bakeTorsoCollision && torsoRenderers.Count > 0)
+        {
+            Bounds torsoBounds = new Bounds(new Vector3(0f, 1.1f, 0f), new Vector3(0.8f, 1.0f, 0.6f));
+            torsoSdf = new TorsoSdfVolume(torsoBounds, 48);
+            torsoSdf.BakeFromMeshes(avatarRoot.transform, torsoRenderers);
+        }
 
         foreach (var section in sections)
         {
@@ -268,6 +270,8 @@ public class HairRigInjector : EditorWindow
             if (p.name == paramName) return;
         }
         targetController.AddParameter(paramName, AnimatorControllerParameterType.Float);
+        EditorUtility.SetDirty(targetController);
+        Debug.Log($"Added Animator float parameter '{paramName}' to '{targetController.name}'.", targetController);
     }
 
     private void BuildSectionLayer(HairSectionConfig section, TorsoSdfVolume torsoSdf)
