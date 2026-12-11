@@ -145,15 +145,14 @@ public static class HairCurveSolver
     }
 
     /// <summary>
-    /// Solves local rotations for each bone in <paramref name="chain"/> for a given normalized (x, z) offset in [-1, 1]
-    /// and weight profile (e.g. mid-point vs tip-point), applying torso SDF push-out per joint.
+    /// Solves local rotations for each bone in <paramref name="chain"/> for a given normalized (x, z) offset in [-1, 1],
+    /// applying torso SDF push-out per joint.
     /// </summary>
     public static Quaternion[] SolveChainRotations(
         Transform avatarRoot,
         List<Transform> chain,
         Vector2 normalizedXZ,
         float maxDisplacement,
-        bool isTipControlPoint,
         TorsoSdfVolume torsoSdf,
         float clearanceMargin)
     {
@@ -177,12 +176,11 @@ public static class HairCurveSolver
 
         Vector3 offset = new Vector3(normalizedXZ.x * maxDisplacement, 0f, normalizedXZ.y * maxDisplacement);
 
-        // Apply displacement along the chain: P1 biases mid-chain, P2 biases tip-chain
+        // Apply smooth curve displacement along the chain toward the endpoint
         for (int i = 1; i < count; i++)
         {
             float t = i / (float)(count - 1);
-            float weight = isTipControlPoint ? t * t : Mathf.Sin(t * Mathf.PI);
-            positions[i] += offset * weight;
+            positions[i] += offset * (t * t);
         }
 
         // Enforce segment lengths & torso SDF collision between root and ending bone

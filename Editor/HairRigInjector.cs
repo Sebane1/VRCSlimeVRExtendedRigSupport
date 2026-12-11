@@ -26,9 +26,9 @@ public class HairRigInjector : EditorWindow
 
     private readonly HairSectionConfig[] sections = new HairSectionConfig[]
     {
-        new HairSectionConfig { sectionName = "HairSec1" },
-        new HairSectionConfig { sectionName = "HairSec2" },
-        new HairSectionConfig { sectionName = "HairSec3" }
+        new HairSectionConfig { sectionName = "Hair_Center" },
+        new HairSectionConfig { sectionName = "Hair_Left" },
+        new HairSectionConfig { sectionName = "Hair_Right" }
     };
 
     private Vector2 scroll;
@@ -102,8 +102,7 @@ public class HairRigInjector : EditorWindow
     private void DrawSectionUI(HairSectionConfig section, int index)
     {
         EditorGUILayout.BeginVertical("box");
-        EditorGUILayout.LabelField($"Section {index} (4 OSC Params: {section.sectionName}_P1_X/Z, P2_X/Z)", EditorStyles.boldLabel);
-        section.sectionName = EditorGUILayout.TextField("Section Name", section.sectionName);
+        EditorGUILayout.LabelField($"{section.sectionName} (2 OSC Params: {section.sectionName}_X, {section.sectionName}_Z)", EditorStyles.boldLabel);
         section.maxDisplacement = EditorGUILayout.Slider("Max Displacement (m)", section.maxDisplacement, 0.05f, 0.6f);
         section.excludeTipBones = EditorGUILayout.IntField("Exclude Tip Bones (PhysBones)", section.excludeTipBones);
 
@@ -145,8 +144,7 @@ public class HairRigInjector : EditorWindow
                 continue;
 
             RegisterSectionParameters(section.sectionName);
-            BuildPointLayer(section, isTipControlPoint: false, torsoSdf);
-            BuildPointLayer(section, isTipControlPoint: true, torsoSdf);
+            BuildSectionLayer(section, torsoSdf);
         }
 
         AssetDatabase.SaveAssets();
@@ -158,8 +156,8 @@ public class HairRigInjector : EditorWindow
     {
         string[] paramNames =
         {
-            $"{sectionName}_P1_X", $"{sectionName}_P1_Z",
-            $"{sectionName}_P2_X", $"{sectionName}_P2_Z"
+            $"{sectionName}_X",
+            $"{sectionName}_Z"
         };
 
         foreach (string pName in paramNames)
@@ -184,12 +182,11 @@ public class HairRigInjector : EditorWindow
         targetController.AddParameter(paramName, AnimatorControllerParameterType.Float);
     }
 
-    private void BuildPointLayer(HairSectionConfig section, bool isTipControlPoint, TorsoSdfVolume torsoSdf)
+    private void BuildSectionLayer(HairSectionConfig section, TorsoSdfVolume torsoSdf)
     {
-        string pointTag = isTipControlPoint ? "P2" : "P1";
-        string layerName = $"{section.sectionName}_{pointTag}";
-        string paramX = $"{section.sectionName}_{pointTag}_X";
-        string paramZ = $"{section.sectionName}_{pointTag}_Z";
+        string layerName = section.sectionName;
+        string paramX = $"{section.sectionName}_X";
+        string paramZ = $"{section.sectionName}_Z";
 
         var blendTree = new BlendTree
         {
@@ -214,7 +211,7 @@ public class HairRigInjector : EditorWindow
             for (int iz = 0; iz < GridSize; iz++)
             {
                 float nz = (iz - GridCenter) / (float)GridCenter;
-                AnimationClip clip = GenerateGridClip(section, chains, nx, nz, ix, iz, isTipControlPoint, torsoSdf);
+                AnimationClip clip = GenerateGridClip(section, chains, nx, nz, ix, iz, torsoSdf);
                 blendTree.AddChild(clip, new Vector2(nx, nz));
             }
         }
@@ -241,11 +238,9 @@ public class HairRigInjector : EditorWindow
         float nz,
         int ix,
         int iz,
-        bool isTipControlPoint,
         TorsoSdfVolume torsoSdf)
     {
-        string pointTag = isTipControlPoint ? "P2" : "P1";
-        string clipPath = Path.Combine(clipOutputFolder, $"{section.sectionName}_{pointTag}_{ix}_{iz}.anim");
+        string clipPath = Path.Combine(clipOutputFolder, $"{section.sectionName}_{ix}_{iz}.anim");
 
         AnimationClip clip = new AnimationClip();
         Vector2 normalizedXZ = new Vector2(nx, nz);
@@ -257,7 +252,6 @@ public class HairRigInjector : EditorWindow
                 chain,
                 normalizedXZ,
                 section.maxDisplacement,
-                isTipControlPoint,
                 torsoSdf,
                 clearanceMargin);
 
