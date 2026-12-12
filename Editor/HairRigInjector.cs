@@ -370,7 +370,7 @@ public class HairRigInjector : EditorWindow
                 var layer = targetController.layers[i];
                 if (layer.stateMachine != null && layer.stateMachine.name.StartsWith(layerName))
                 {
-                    targetController.RemoveLayer(layer);
+                    targetController.RemoveLayer(i);
                 }
             }
         }
