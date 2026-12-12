@@ -363,14 +363,15 @@ public class HairRigInjector : EditorWindow
         foreach (var section in sections)
         {
             string layerName = section.sectionName;
-            
-            var layersToRemove = targetController.layers
-                .Where(l => l.stateMachine != null && l.stateMachine.name.StartsWith(layerName))
-                .ToList();
 
-            foreach (var layer in layersToRemove)
+            // Find and remove any existing hair rig layers for this section
+            for (int i = 0; i < targetController.layers.Length; i++)
             {
-                targetController.RemoveLayer(layer);
+                var layer = targetController.layers[i];
+                if (layer.stateMachine != null && layer.stateMachine.name.StartsWith(layerName))
+                {
+                    targetController.RemoveLayer(layer);
+                }
             }
         }
     }
