@@ -1,11 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
-using VRCSDK3.Expressions;
-using VRCExpressionParameters = VRCSDK3.Expressions.VRCExpressionParameters;
+using VRC.SDK3.Avatars.ScriptableObjects;
 
 /// <summary>
 /// EditorWindow for generating precomputed 15x15 (X, Z) hair pose BlendTrees across sampled shared
