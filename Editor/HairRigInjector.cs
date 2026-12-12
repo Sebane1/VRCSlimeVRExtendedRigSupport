@@ -1,13 +1,16 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
+using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Avatars.ScriptableObjects;
+using VRCExpressionParameters = VRCExpressionParameters;
 
 /// <summary>
 /// EditorWindow for generating precomputed 15x15 (X, Z) hair pose BlendTrees across sampled shared
-/// head yaw values, with multi-root support and per-chain torso SDF collision avoidance.
+/// head yaw values, with multiple root support and torso SDF collision avoidance.
 /// </summary>
 public class HairRigInjector : EditorWindow
 {
@@ -33,6 +36,7 @@ public class HairRigInjector : EditorWindow
     };
 
     private Vector2 scroll;
+    private bool useOSCSmoothPath;
     private const string PrefPrefix = "VRCSlimeVRHairRigSupport_";
 
     [MenuItem("Tools/Hair Rig/Add Precomputed Hair Rig")]
@@ -43,6 +47,7 @@ public class HairRigInjector : EditorWindow
 
     private void OnEnable()
     {
+        useOSCSmoothPath = EditorPrefs.GetBool(PrefPrefix + "UseOSCSmooth", false);
         clipOutputFolder = EditorPrefs.GetString(PrefPrefix + "ClipOutputFolder", "Assets/Animations/HairTracking");
         clearanceMargin = EditorPrefs.GetFloat(PrefPrefix + "ClearanceMargin", 0.02f);
         bakeTorsoCollision = EditorPrefs.GetBool(PrefPrefix + "BakeTorsoCollision", true);
@@ -62,6 +67,7 @@ public class HairRigInjector : EditorWindow
 
     private void OnDisable()
     {
+        EditorPrefs.SetBool(PrefPrefix + "UseOSCSmooth", useOSCSmoothPath);
         EditorPrefs.SetString(PrefPrefix + "ClipOutputFolder", clipOutputFolder);
         EditorPrefs.SetFloat(PrefPrefix + "ClearanceMargin", clearanceMargin);
         EditorPrefs.SetBool(PrefPrefix + "BakeTorsoCollision", bakeTorsoCollision);
@@ -134,6 +140,7 @@ public class HairRigInjector : EditorWindow
         clipOutputFolder = EditorGUILayout.TextField("Clip Output Folder", clipOutputFolder);
 
         EditorGUILayout.Space();
+        useOSCSmoothPath = EditorGUILayout.Toggle("Uses OSC Smooth", useOSCSmoothPath);
         bakeTorsoCollision = EditorGUILayout.Toggle("Bake Torso SDF Collision", bakeTorsoCollision);
         if (bakeTorsoCollision)
         {
@@ -274,17 +281,30 @@ public class HairRigInjector : EditorWindow
         Debug.Log($"Added Animator float parameter '{paramName}' to '{targetController.name}'.", targetController);
     }
 
+    private static int QuantizedIndexToWireCode(int quantizedIndex) { return 0; }
+
+    private static string GetMotionParameter(string logicalParameter, bool useOSCSmoothPath)
+    {
+        return useOSCSmoothPath
+            ? "OSCm/Proxy/" + logicalParameter
+            : logicalParameter;
+    }
+
     private void BuildSectionLayer(HairSectionConfig section, TorsoSdfVolume torsoSdf)
     {
         string layerName = section.sectionName;
         string paramX = $"{section.sectionName}_X";
         string paramZ = $"{section.sectionName}_Z";
 
+        string resolvedHeadYawParam = GetMotionParameter(SharedHeadYawParameter, useOSCSmoothPath);
+        string resolvedParamX = GetMotionParameter(paramX, useOSCSmoothPath);
+        string resolvedParamZ = GetMotionParameter(paramZ, useOSCSmoothPath);
+
         var headYawTree = new BlendTree
         {
             name = layerName,
             blendType = BlendTreeType.Simple1D,
-            blendParameter = SharedHeadYawParameter,
+            blendParameter = resolvedHeadYawParam,
             useAutomaticThresholds = false
         };
 
@@ -303,8 +323,8 @@ public class HairRigInjector : EditorWindow
             {
                 name = $"{layerName}_HeadYaw_{iy}",
                 blendType = BlendTreeType.FreeformCartesian2D,
-                blendParameter = paramX,
-                blendParameterY = paramZ,
+                blendParameter = resolvedParamX,
+                blendParameterY = resolvedParamZ,
                 useAutomaticThresholds = false
             };
 
