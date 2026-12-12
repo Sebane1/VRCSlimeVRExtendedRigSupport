@@ -213,6 +213,9 @@ public class HairRigInjector : EditorWindow
         if (!Directory.Exists(clipOutputFolder))
             Directory.CreateDirectory(clipOutputFolder);
 
+        // Clean up old hair layers before baking new ones
+        CleanupOldHairLayers();
+
         EnsureAnimatorFloatParam(SharedHeadYawParameter);
         EditorUtility.SetDirty(targetController);
         AssetDatabase.SaveAssets();
@@ -353,6 +356,23 @@ public class HairRigInjector : EditorWindow
         var state = layer.stateMachine.AddState(layerName);
         state.motion = headYawTree;
         targetController.AddLayer(layer);
+    }
+
+    private void CleanupOldHairLayers()
+    {
+        foreach (var section in sections)
+        {
+            string layerName = section.sectionName;
+            
+            var layersToRemove = targetController.layers
+                .Where(l => l.stateMachine != null && l.stateMachine.name.StartsWith(layerName))
+                .ToList();
+
+            foreach (var layer in layersToRemove)
+            {
+                targetController.RemoveLayer(layer);
+            }
+        }
     }
 
     private AnimationClip GenerateGridClip(
